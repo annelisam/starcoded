@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import QRCode from "qrcode";
 import { CARDS, getCard, verdict } from "@/lib/cards";
+import { meterLines, parseReading } from "@/lib/meters";
 import { SPREADS, getSpread } from "@/lib/spreads";
 import { STILL, analyze, brightness, cardRegion, regionDiff, slotRegions, toGray } from "@/lib/detect";
 import { Guide, ONE_SLOT, SpreadMap } from "./spread-art";
@@ -213,7 +214,10 @@ export default function Home() {
   const yesNo = spread.id === "yes-no";
   // The reader can withhold the one-word verdict for questions where it would do harm.
   // It signals that with a leading [no-verdict] marker, which is stripped before display.
-  const readingText = reading.replace(/^\[[^\]]*\]?\s*/, "");
+  // Topic meters arrive in the same stream, after a delimiter, and are kept out of the prose.
+  const parsedReading = parseReading(reading, streaming);
+  const readingText = parsedReading.prose;
+  const meters = meterLines(parsedReading.meters);
   const answer =
     yesNo && picks[0]?.card && reading && !reading.startsWith("[") ? verdict(picks[0].card, picks[0].reversed) : null;
 
@@ -782,7 +786,11 @@ export default function Home() {
       for (;;) {
         const { done, value } = await reader.read();
         if (run.current !== mine) return;
-        if (done) break;
+        if (done) {
+          text += decoder.decode();
+          if (run.current === mine) setReading(text);
+          break;
+        }
         text += decoder.decode(value, { stream: true });
         setReading(text);
       }
@@ -799,7 +807,8 @@ export default function Home() {
     const cards = picks.map((p, i) => `${spread.positions[i].name}: ${cardLabel(p)}`).join("\n");
     try {
       const head = answer ? `${question}\n\n${answer}.` : question;
-      await navigator.clipboard.writeText(`${head}\n\n${cards}\n\n${readingText}\n\nstarcoded.wtf`);
+      const meterText = meters.length ? `\n\n${meters.map((line) => line.text).join("\n")}` : "";
+      await navigator.clipboard.writeText(`${head}\n\n${cards}\n\n${readingText}${meterText}\n\nstarcoded.wtf`);
       setCopied(true);
     } catch {
       setError("The reading could not be copied. Select the text and copy it by hand.");
@@ -1173,11 +1182,30 @@ export default function Home() {
             </div>
             <div className="prose" aria-live="polite" aria-busy={streaming}>
               {readingText ? (
-                readingText.split(/\n{2,}/).map((para, i) => <p key={i}>{para}</p>)
+                readingText
+                  .split(/\n{2,}/)
+                  .map((para) => para.trim())
+                  .filter(Boolean)
+                  .map((para, i) => <p key={i}>{para}</p>)
               ) : (
                 <WaitSteps current={2} />
               )}
             </div>
+            {meters.length > 0 && (
+              <pre className="meters" aria-label="topic meters">
+                {meters.map((line) => (
+                  <span className="meter-line" key={line.key}>
+                    {line.label}
+                    {"  "}
+                    <span className="meter-bar">{line.bar}</span>
+                    {"  "}
+                    {line.score}
+                    {line.note ? <span className="meter-note">{"  " + line.note}</span> : null}
+                    {"\n"}
+                  </span>
+                ))}
+              </pre>
+            )}
             {!streaming && reading && (
               <div className="after">
                 <p className="quiet fine">
