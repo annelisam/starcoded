@@ -86,6 +86,64 @@ const cardLabel = (p: Pick | null) => {
   return card ? `${card.name}${p.reversed ? " reversed" : ""}` : "";
 };
 
+const WAIT_STEPS = ["finding the cards", "identifying them", "reading them"];
+
+function WaitSteps({ current, live = false }: { current: number; live?: boolean }) {
+  return (
+    <ol className="steps" aria-live={live ? "polite" : undefined}>
+      {WAIT_STEPS.map((label, i) => (
+        <li
+          key={label}
+          className={i < current ? "is-done" : i === current ? "is-now" : undefined}
+          aria-current={i === current ? "step" : undefined}
+        >
+          <span className="steps-index" aria-hidden="true">
+            {i + 1}
+          </span>
+          {i === current ? <span className="dots">{label}</span> : label}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function About() {
+  return (
+    <section id="about" className="about" aria-labelledby="about-title">
+      <h2 id="about-title" className="display">
+        about.
+      </h2>
+      <dl className="faq">
+        <div>
+          <dt>what is this?</dt>
+          <dd>
+            starcoded reads a tarot spread you laid out yourself. snap a photo or pick the cards, ask a question, and
+            get a reading.
+          </dd>
+        </div>
+        <div>
+          <dt>do I need a deck or a camera?</dt>
+          <dd>
+            no. pick your cards by hand if you do not have a deck, or if a photo is hard to read. you can upload a
+            picture instead of using the camera. on a computer, a QR code hands the question to your phone.
+          </dd>
+        </div>
+        <div>
+          <dt>what happens to my photo and question?</dt>
+          <dd>
+            they are sent to an AI to name the cards and write the reading. starcoded does not save them. the phone
+            handoff keeps the question in the link on your device.
+          </dd>
+        </div>
+        <div>
+          <dt>is this a prediction?</dt>
+          <dd>a reading is a mirror for reflection. it does not replace medical, legal, or financial advice.</dd>
+        </div>
+      </dl>
+    </section>
+  );
+}
+
 export default function Home() {
   const isDesktop = useIsDesktop();
 
@@ -99,6 +157,7 @@ export default function Home() {
   const [streaming, setStreaming] = useState(false);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState("");
+  const [waitStep, setWaitStep] = useState(0);
 
   // Camera
   const [camera, setCamera] = useState<"spread" | "cards" | null>(null);
@@ -216,6 +275,19 @@ export default function Home() {
     setQr(null);
     // Per-card photos are tied to the spread's positions, so they do not carry over.
     if (capture?.mode === "cards") setCapture(null);
+    setPicks([]);
+  }
+
+  // Skip the camera and choose each card from the deck list.
+  function pickByHand() {
+    setError("");
+    setQr(null);
+    setCapture(null);
+    setNotes("");
+    setPicks((prev) =>
+      prev.length === spread.positions.length ? prev : spread.positions.map(() => ({ card: "", reversed: false })),
+    );
+    setStage("confirm");
   }
 
   async function openCamera() {
@@ -642,7 +714,12 @@ export default function Home() {
       return;
     }
     const mine = ++run.current;
+    setWaitStep(0);
     setStage("identifying");
+    // One request does the whole scan. The second step is only a way to show that it is still working.
+    const stepTimer = window.setTimeout(() => {
+      if (run.current === mine) setWaitStep(1);
+    }, 4500);
     try {
       const images = capture.photos.map((p) => p.base64);
       const res = await fetch("/api/identify", {
@@ -672,10 +749,13 @@ export default function Home() {
       if (run.current !== mine) return;
       setError(err instanceof Error && err.message ? err.message : "The photo could not be read. Try again.");
       setStage("ask");
+    } finally {
+      window.clearTimeout(stepTimer);
     }
   }
 
   async function interpret() {
+    if (!question.trim() || picks.length === 0 || picks.some((p) => !p.card)) return;
     const mine = ++run.current;
     stream.current?.abort();
     const controller = new AbortController();
@@ -763,6 +843,23 @@ export default function Home() {
 
   const canRead = question.trim().length > 0 && capture !== null;
   const allChosen = picks.length > 0 && picks.every((p) => p.card);
+  const needsQuestion = question.trim().length === 0;
+  const readBlocked =
+    stage === "ask" && !canRead
+      ? needsQuestion && capture === null
+        ? "add a question, then add a photo or pick your cards."
+        : needsQuestion
+          ? "add a question to read these cards."
+          : "add a photo, or pick your cards."
+      : "";
+  const interpretBlocked =
+    needsQuestion || !allChosen
+      ? needsQuestion && !allChosen
+        ? "add a question and choose every card."
+        : needsQuestion
+          ? "add a question first."
+          : "choose a card for every position."
+      : "";
 
   const photos =
     capture &&
@@ -815,17 +912,27 @@ export default function Home() {
 
   return (
     <div className="shell">
-      <header className="top">
-        <span className="wordmark">starcoded</span>
-        {stage === "ask" && (
-          <a className="link" href="#learn">
-            learn the deck
-          </a>
-        )}
-        {stage !== "ask" && stage !== "identifying" && (
-          <button className="link" onClick={reset}>
-            new reading
-          </button>
+      <header className="mast">
+        <div className="top">
+          <span className="wordmark">starcoded</span>
+          {stage === "ask" && (
+            <nav className="top-links" aria-label="on this page">
+              <a className="link" href="#learn">
+                learn the deck
+              </a>
+              <a className="link" href="#about">
+                about
+              </a>
+            </nav>
+          )}
+          {stage !== "ask" && stage !== "identifying" && (
+            <button className="link" onClick={reset}>
+              new reading
+            </button>
+          )}
+        </div>
+        {(stage === "ask" || stage === "identifying") && (
+          <p className="tagline">lay out your deck, snap a photo, get a reading.</p>
         )}
       </header>
 
@@ -879,9 +986,14 @@ export default function Home() {
               {capture ? (
                 <figure className="photo">
                   {photos}
-                  <button type="button" className="link" onClick={() => setCapture(null)}>
-                    {capture.mode === "cards" ? "retake the cards" : "use a different photo"}
-                  </button>
+                  <div className="photo-links">
+                    <button type="button" className="link" onClick={() => setCapture(null)}>
+                      {capture.mode === "cards" ? "retake the cards" : "use a different photo"}
+                    </button>
+                    <button type="button" className="link" onClick={pickByHand}>
+                      pick my cards instead
+                    </button>
+                  </div>
                 </figure>
               ) : qr ? (
                 <div className="handoff">
@@ -900,7 +1012,7 @@ export default function Home() {
                 </div>
               ) : (
                 <>
-                  <div className={isDesktop ? "photo-actions three" : "photo-actions"}>
+                  <div className="photo-actions">
                     <button type="button" className="ghost" onClick={openCamera}>
                       {isDesktop ? "use my webcam" : "take a photo"}
                     </button>
@@ -912,16 +1024,25 @@ export default function Home() {
                     <button type="button" className="ghost" onClick={() => fileInput.current?.click()}>
                       upload a photo
                     </button>
+                    <button type="button" className={isDesktop ? "ghost" : "ghost wide"} onClick={pickByHand}>
+                      pick my cards
+                    </button>
                   </div>
                   <p className="quiet hint">
                     {isDesktop
                       ? total === 1
                         ? "with a webcam, you hold the card up and it is captured when it is steady. with your phone, you photograph it on the table."
                         : "with a webcam, you hold each card up in order and it is captured when it is steady. with your phone, you photograph the whole spread at once."
-                      : "shoot from above, in even light, with every card fully in frame."}
+                      : "shoot from above."}
+                  </p>
+                  <p className="quiet hint">
+                    tip: good light, cards flat and not overlapping, every card fully in frame.
                   </p>
                 </>
               )}
+              <p className="quiet hint">
+                photos and questions are sent to an AI for the reading. starcoded does not save them.
+              </p>
               <input ref={fileInput} type="file" accept="image/*" hidden onChange={onFile} />
             </div>
 
@@ -931,17 +1052,32 @@ export default function Home() {
               </p>
             )}
 
-            <button className="primary" type="submit" disabled={!canRead || stage === "identifying"}>
-              {stage === "identifying" ? <span className="dots">looking at your cards</span> : "read my cards"}
+            <button
+              className="primary"
+              type="submit"
+              disabled={!canRead || stage === "identifying"}
+              aria-busy={stage === "identifying"}
+              aria-describedby={readBlocked ? "read-hint" : undefined}
+            >
+              read my cards
             </button>
+            {stage === "identifying" && <WaitSteps current={waitStep} live />}
+            {readBlocked && (
+              <p id="read-hint" className="quiet hint need">
+                {readBlocked}
+              </p>
+            )}
           </form>
         )}
 
         {stage === "ask" && <Deck />}
+        {stage === "ask" && <About />}
 
         {stage === "confirm" && (
           <section className="confirm stage">
-            <h1 className="display">check the cards before i read them.</h1>
+            <h1 className="display">
+              {capture ? "check the cards before i read them." : "choose the cards you drew."}
+            </h1>
             {notes && <p className="note">{notes}</p>}
             {capture && <figure className="photo small">{photos}</figure>}
             <ol className="picks">
@@ -979,12 +1115,32 @@ export default function Home() {
                 {error}
               </p>
             )}
-            <button className="primary" onClick={interpret} disabled={!allChosen}>
+            <button
+              className="primary"
+              onClick={interpret}
+              disabled={!!interpretBlocked}
+              aria-describedby={interpretBlocked ? "interpret-hint" : undefined}
+            >
               interpret these cards
             </button>
-            {capture && (
+            {interpretBlocked && (
+              <p id="interpret-hint" className="quiet hint need">
+                {interpretBlocked}
+              </p>
+            )}
+            {capture ? (
               <button className="link below" onClick={retake}>
                 {capture.mode === "cards" ? "retake the cards" : "retake the photo"}
+              </button>
+            ) : (
+              <button
+                className="link below"
+                onClick={() => {
+                  setStage("ask");
+                  setError("");
+                }}
+              >
+                {needsQuestion ? "back to your question" : "back"}
               </button>
             )}
           </section>
@@ -1019,7 +1175,7 @@ export default function Home() {
               {readingText ? (
                 readingText.split(/\n{2,}/).map((para, i) => <p key={i}>{para}</p>)
               ) : (
-                <p className="quiet dots">reading your cards</p>
+                <WaitSteps current={2} />
               )}
             </div>
             {!streaming && reading && (
