@@ -1,19 +1,21 @@
 :root {
   --paper: #ffffff;
   --ink: #000000;
-  --fog: #767676;
+  --fog: #4f4f4f;
+  --mist: #767676;
   --rule: #e2e2e2;
   --alarm: #c4001a;
   --serif: "Newsreader Variable", "Iowan Old Style", Georgia, serif;
   --sans: "Familjen Grotesk Variable", "Helvetica Neue", Arial, sans-serif;
-  --measure: 34rem;
+  --measure: 40rem;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
     --paper: #000000;
     --ink: #ffffff;
-    --fog: #8f8f8f;
+    --fog: #b0b0b0;
+    --mist: #8f8f8f;
     --rule: #2a2a2a;
     --alarm: #ff6b7d;
   }
@@ -68,11 +70,30 @@ textarea {
   padding: 1.5rem 1.5rem 6rem;
 }
 
+.mast {
+  margin-bottom: clamp(2.75rem, 9vh, 5rem);
+}
+
 .top {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  margin-bottom: clamp(3rem, 12vh, 7rem);
+  gap: 1.25rem;
+  margin-bottom: 0;
+}
+
+.tagline {
+  margin: 0.45rem 0 0;
+  max-width: 36rem;
+  font-size: 1.0625rem;
+  line-height: 1.4;
+}
+
+.top-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.35rem 1.25rem;
 }
 
 .wordmark {
@@ -119,7 +140,7 @@ textarea {
 }
 
 .question::placeholder {
-  color: var(--fog);
+  color: var(--mist);
   opacity: 1;
 }
 
@@ -143,7 +164,12 @@ textarea {
 
 .hint {
   margin: 0.75rem 0 0;
-  font-size: 0.9375rem;
+  font-size: 1rem;
+  line-height: 1.45;
+}
+
+.need {
+  margin-top: 0.75rem;
 }
 
 .spread {
@@ -244,10 +270,12 @@ textarea {
   color: var(--paper);
 }
 
-.link {
+.link,
+a.link:visited {
   padding: 0;
   border: 0;
   background: none;
+  color: inherit;
   cursor: pointer;
   text-decoration: underline;
   text-underline-offset: 0.2em;
@@ -286,7 +314,7 @@ textarea {
 .pos {
   grid-column: 1 / -1;
   color: var(--fog);
-  font-size: 0.9375rem;
+  font-size: 1rem;
 }
 
 .flag {
@@ -316,15 +344,17 @@ textarea {
 .rev {
   display: flex;
   align-items: center;
-  gap: 0.4rem;
-  font-size: 0.9375rem;
+  gap: 0.55rem;
+  min-height: 2.75rem;
+  padding: 0.35rem 0.15rem;
+  font-size: 1rem;
   cursor: pointer;
 }
 
 .rev input {
   accent-color: var(--ink);
-  width: 1rem;
-  height: 1rem;
+  width: 1.35rem;
+  height: 1.35rem;
   margin: 0;
 }
 
@@ -363,7 +393,8 @@ textarea {
 
 .fine {
   margin: 2.5rem 0 0;
-  font-size: 0.875rem;
+  font-size: 1rem;
+  line-height: 1.45;
 }
 
 /* Camera */
@@ -449,7 +480,7 @@ textarea {
   margin: 0;
   padding: 0.9rem 1.5rem 0;
   text-align: center;
-  font-size: 0.9375rem;
+  font-size: 1rem;
 }
 
 .camera-actions {
@@ -460,16 +491,19 @@ textarea {
   margin-top: 0;
 }
 
-/* Desktop capture options */
-
-.photo-actions.three {
-  grid-template-columns: repeat(3, 1fr);
+.photo-actions .wide {
+  grid-column: 1 / -1;
 }
 
-@media (max-width: 34rem) {
-  .photo-actions.three {
-    grid-template-columns: 1fr;
-  }
+.photo-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1.25rem;
+  margin-top: 0.75rem;
+}
+
+.photo-links .link {
+  margin-top: 0;
 }
 
 .thumbs {
@@ -651,7 +685,7 @@ textarea {
   list-style: none;
   margin: 0;
   padding: 0;
-  font-size: 0.9375rem;
+  font-size: 1rem;
 }
 
 .camera-list li {
@@ -675,16 +709,17 @@ textarea {
 .auto {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.55rem;
+  min-height: 2.75rem;
   margin-top: auto;
-  font-size: 0.9375rem;
+  font-size: 1rem;
   cursor: pointer;
 }
 
 .auto input {
   accent-color: var(--ink);
-  width: 1rem;
-  height: 1rem;
+  width: 1.35rem;
+  height: 1.35rem;
   margin: 0;
 }
 
@@ -853,7 +888,7 @@ textarea {
   border-radius: 0;
   background: rgba(0, 0, 0, 0.55);
   color: #fff;
-  font-size: 0.875rem;
+  font-size: 1rem;
   cursor: pointer;
 }
 
@@ -1058,10 +1093,6 @@ div.drawn {
 }
 
 @media (max-width: 34rem) {
-  .learn-body {
-    font-size: 0.9375rem;
-  }
-
   .reads tr > :first-child {
     width: 4.25rem;
   }
@@ -1178,7 +1209,7 @@ html {
 
 .option-tag {
   flex: none;
-  font-size: 0.875rem;
+  font-size: 1rem;
 }
 
 .practice-foot {
@@ -1196,7 +1227,7 @@ html {
 
 .streak {
   margin: 1rem 0 0;
-  font-size: 0.9375rem;
+  font-size: 1rem;
 }
 
 .search {
@@ -1222,5 +1253,66 @@ html {
 
 .count {
   margin: 0.75rem 0 0.5rem;
-  font-size: 0.9375rem;
+  font-size: 1rem;
+}
+
+/* Waiting, and the short about section */
+
+.steps {
+  list-style: none;
+  margin: 1.25rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+
+.steps li {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  color: var(--fog);
+}
+
+.steps li.is-done,
+.steps li.is-now {
+  color: var(--ink);
+}
+
+.steps li.is-now {
+  font-weight: 600;
+}
+
+.steps-index {
+  width: 1.25rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.about {
+  margin-top: 5rem;
+  padding-top: 4rem;
+  border-top: 1px solid var(--ink);
+  scroll-margin-top: 1rem;
+}
+
+.faq {
+  margin: 2rem 0 0;
+}
+
+.faq div {
+  padding: 1.15rem 0;
+  border-top: 1px solid var(--rule);
+}
+
+.faq div:last-child {
+  border-bottom: 1px solid var(--rule);
+}
+
+.faq dt {
+  margin: 0 0 0.35rem;
+  font-weight: 600;
+}
+
+.faq dd {
+  margin: 0;
+  line-height: 1.5;
 }
