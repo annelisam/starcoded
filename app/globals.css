@@ -402,7 +402,6 @@ a.link:visited {
   line-height: 1.7;
   letter-spacing: 0;
   white-space: pre;
-  overflow-x: auto;
   font-variant-ligatures: none;
 }
 
@@ -416,6 +415,35 @@ a.link:visited {
 
 .meter-note {
   color: var(--fog);
+}
+
+.meter-note::before {
+  content: "  ";
+}
+
+/* The bar line stays intact. On a phone the note drops under it so the score is never clipped. */
+@media (max-width: 42rem) {
+  .meters {
+    font-size: 0.75rem;
+  }
+
+  .meter-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+  }
+
+  .meter-main {
+    flex: none;
+  }
+
+  .meter-note {
+    flex: 1 0 100%;
+  }
+
+  .meter-note::before {
+    content: none;
+  }
 }
 
 .fine {

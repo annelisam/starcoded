@@ -1195,12 +1195,14 @@ export default function Home() {
               <pre className="meters" aria-label="topic meters">
                 {meters.map((line) => (
                   <span className="meter-line" key={line.key}>
-                    {line.label}
-                    {"  "}
-                    <span className="meter-bar">{line.bar}</span>
-                    {"  "}
-                    {line.score}
-                    {line.note ? <span className="meter-note">{"  " + line.note}</span> : null}
+                    <span className="meter-main">
+                      {line.label}
+                      {"  "}
+                      <span className="meter-bar">{line.bar}</span>
+                      {"  "}
+                      {line.score}
+                    </span>
+                    {line.note ? <span className="meter-note">{line.note}</span> : null}
                     {"\n"}
                   </span>
                 ))}
