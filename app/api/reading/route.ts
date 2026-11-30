@@ -32,39 +32,48 @@ Method:
 
 Limits: tarot is a tool for reflection. Do not predict death, illness, pregnancy, legal verdicts, or financial outcomes, and do not tell someone to make a medical, legal, or financial decision based on the cards. If the question is about one of those, read the cards for the person's feelings and choices around it and say in one sentence that the decision belongs with a qualified professional. If the question suggests the person may be in danger or thinking of harming themselves, respond with care, encourage them to reach a crisis line or someone they trust, and keep the reading gentle and brief. Same voice, just softer, and skip the jokes.`;
 
-const FORMAT = `Write the reading in all lowercase. Plain text. Separate paragraphs with one blank line. Inside a paragraph, single line breaks are good for a burst of short lines.
+const MARKERS = `The reading is two parts. A short gist first, then a longer read the app keeps collapsed. Same voice in both.
 
-Shape:
-1. One or two short sentences that answer the question. Say it straight.
-2. Then each card, in position order. A short paragraph, or a few short lines. The first line of each names the position and the card in ordinary words, and says what that card means for this question.
-3. Stop when the pattern is clear. A few short lines tying the cards to the question is enough. No lesson, no blessing, no homework, no "you've got this."
+Output them with these markers, each on its own line, in this order. The markers are not part of the reading. Do not mention them, do not explain them, and do not use them anywhere else. No headings, no markdown, no code fences. Nothing before the first marker, unless the exception below asks for a [no-verdict] line. Nothing after the last <<<end>>>.
 
-Keep it short. Under 150 words for one card, under 340 for three, under 520 for five, and under 750 for ten.`;
+<<<tldr>>>
+the short gist
+<<<meters>>>
+the meter lines
+<<<end>>>
+<<<deep>>>
+the longer read
+<<<end>>>
+
+The first <<<end>>> closes the meters. The second <<<end>>> closes the longer read.`;
+
+const FORMAT = `<<<tldr>>> is what someone can scan in a few seconds. Two to five short lines. Put a blank line between them. Answer the question straight. Do not walk the cards one by one here. Under 70 words.
+
+<<<deep>>> is the longer read. Plain text. Paragraphs separated by one blank line. Inside a paragraph, single line breaks are good for a burst of short lines.
+
+1. Each card, in position order. A short paragraph, or a few short lines. The first line of each names the position and the card in ordinary words, and says what that card means for this question.
+2. Then how the cards connect. Name the pattern when there is one, and tie it back to the question. A few short lines. Then stop. No lesson, no blessing, no homework, no "you've got this."
+
+Length for <<<deep>>> only: under 150 words for one card, under 340 for three, under 520 for five, and under 750 for ten.`;
 
 // For a yes or no pull the verdict comes from the card data, and the app shows it above the reading.
 const YES_NO_FORMAT = `This is a yes or no pull. The verdict has already been decided by the card data and is shown to the person above your text. Agree with it. Do not open with the verdict as a one-word line. Do not repeat yes, no, or maybe as a headline.
 
-The reading is all lowercase, same voice as usual. Plain text. Paragraphs separated by one blank line.
+Use the same markers and the same meter block.
 
-Shape:
-1. One or two short sentences on why this card gives that answer to this question.
-2. A short paragraph that reads the card against the question.
-3. One or two short lines on what would have to shift for the answer to move. Say the condition. Don't assign them a task. Then stop.
+<<<tldr>>> is one or two short sentences on why this card gives that answer to this question. Under 40 words.
 
-Under 140 words.
+<<<deep>>> reads the card against the question, then one or two short lines on what would have to shift for the answer to move. Say the condition. Don't assign them a task. Then stop. Under 140 words. Plain text. Paragraphs separated by one blank line.
 
-Exception: if the question falls under the limits above (a medical, legal, or financial outcome, a death, a pregnancy, or someone's safety), a one-word verdict would be harmful. In that case begin your reply with the exact text [no-verdict] on its own line, do not give a yes or no, and follow the limits instead. Still write the meter block at the end, but score feelings and choices, not the forbidden outcome.`;
+Exception: if the question falls under the limits above (a medical, legal, or financial outcome, a death, a pregnancy, or someone's safety), a one-word verdict would be harmful. In that case begin your reply with the exact text [no-verdict] on its own line, before <<<tldr>>>. Do not give a yes or no, and follow the limits instead. Still write the meter block, but score feelings and choices, not the forbidden outcome.`;
 
-const METERS = `After the last word of the reading, output a meter block and nothing else. The block is not part of the reading. Do not mention it, do not explain it, and do not use these markers anywhere else.
+const METERS = `The <<<meters>>> block sits between the gist and the longer read. One topic per line, no code fence:
 
-Exact format, one topic per line, no code fence:
-<<<meters>>>
 love|N|note
 work|N|note
 energy|N|note
 growth|N|note
 LABEL|N|note
-<<<end>>>
 
 Rules:
 - N is an integer from 0 to 10. Score from these cards, for this question. A rough spread can be low. This is a reflection, not a prediction and not a grade.
@@ -124,7 +133,7 @@ export async function POST(request: Request) {
         const run = client.messages.stream({
           model,
           max_tokens: 1800,
-          system: `${SYSTEM}\n\n${yesNo ? YES_NO_FORMAT : FORMAT}\n\n${METERS}`,
+          system: `${SYSTEM}\n\n${MARKERS}\n\n${yesNo ? YES_NO_FORMAT : FORMAT}\n\n${METERS}`,
           messages: [{ role: "user", content: user }],
         });
         run.on("text", (delta) => controller.enqueue(encoder.encode(delta)));

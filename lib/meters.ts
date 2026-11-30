@@ -1,6 +1,6 @@
-// Topic meters ride along at the end of a streamed reading, inside a delimiter
-// the model is told to emit. The prose is everything outside that block, so the
-// typewriter never prints the markup. Missing or broken data becomes no meters.
+// A reading streams in three marked parts: a short gist, a meter block, then a
+// longer read. The markers never reach the page. A missing or broken longer
+// read just hides that part. Missing or broken meters hide the bars.
 
 export type Meter = {
   label: string;
@@ -17,9 +17,18 @@ export type MeterLine = {
   text: string;
 };
 
-const START = "<<<meters>>>";
 const END = "<<<end>>>";
 const FIXED = ["love", "work", "energy", "growth"];
+const MARKERS = ["<<<tldr>>>", "<<<meters>>>", "<<<deep>>>", "<<<end>>>"] as const;
+
+export type ReadingPhase = "tldr" | "meters" | "deep" | "done";
+
+export type ParsedReading = {
+  tldr: string;
+  deep: string | null;
+  meters: Meter[] | null;
+  phase: ReadingPhase;
+};
 
 function cleanLabel(value: unknown): string | null {
   if (typeof value !== "string") return null;
@@ -179,16 +188,65 @@ function peelTrailingMeters(text: string): { prose: string; block: string } | nu
   return { prose: lines.slice(0, index + 1).join("\n"), block };
 }
 
+type SectionName = "tldr" | "meters" | "deep" | "end";
+type Mode = "pre" | "tldr" | "meters" | "deep" | "done";
+
 function stripPartialMarker(text: string): string {
-  const max = Math.min(START.length - 1, text.length);
-  for (let size = max; size >= 3; size--) {
-    if (text.toLowerCase().endsWith(START.slice(0, size))) return text.slice(0, -size);
+  const lower = text.toLowerCase();
+  let cut = 0;
+  for (const marker of MARKERS) {
+    const max = Math.min(marker.length - 1, lower.length);
+    for (let size = max; size >= 3; size--) {
+      if (lower.endsWith(marker.slice(0, size))) {
+        cut = Math.max(cut, size);
+        break;
+      }
+    }
   }
-  return text;
+  return cut ? text.slice(0, -cut) : text;
 }
 
 function stripLeadMarker(text: string): string {
-  return text.replace(/^\[[^\]]*\]?\s*/, "");
+  return text.replace(/^\s*\[[^\]]*\]?\s*/, "");
+}
+
+function cleanProse(text: string): string {
+  const kept = text
+    .replace(/```[a-z0-9]*/gi, "")
+    .replace(/<<<\s*(?:tldr|meters|deep|end)\s*>>>/gi, "")
+    .split("\n")
+    .filter((line) => {
+      const trimmed = line.trim();
+      if (!trimmed) return true;
+      if (/^meters:?$/i.test(trimmed)) return false;
+      return !isMeterLine(line) && !isPartialMeterLine(line);
+    })
+    .join("\n");
+  return stripLeadMarker(kept)
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+// A deep section that is empty, or only meter scraps, is not a reading.
+function usableDeep(text: string): string | null {
+  const cleaned = cleanProse(text);
+  if (!cleaned || !/[a-z]{2,}/i.test(cleaned)) return null;
+  return cleaned;
+}
+
+function findMarkers(text: string): { name: SectionName; start: number; end: number }[] {
+  const found: { name: SectionName; start: number; end: number }[] = [];
+  const re = /<<<\s*(tldr|meters|deep|end)\s*>>>/gi;
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(text))) {
+    found.push({
+      name: match[1].toLowerCase() as SectionName,
+      start: match.index,
+      end: match.index + match[0].length,
+    });
+  }
+  return found;
 }
 
 // When the end marker never arrives, keep any real sentences and only
@@ -207,46 +265,86 @@ function splitLoose(rest: string): { block: string; leftover: string } {
   return { block: meterLines.join("\n"), leftover: leftover.join("\n").trim() };
 }
 
-export function parseReading(raw: string, streaming: boolean): { prose: string; meters: Meter[] | null } {
+function parseUnmarked(text: string, streaming: boolean): ParsedReading {
+  const source = streaming ? stripPartialMarker(text) : text;
+  const peeled = peelTrailingMeters(source);
+  const tldr = cleanProse(peeled ? peeled.prose : source);
+  const meters = !streaming && peeled?.block ? parseMeterBlock(peeled.block) : null;
+  return { tldr, deep: null, meters, phase: streaming ? "tldr" : "done" };
+}
+
+export function parseReading(raw: string, streaming: boolean): ParsedReading {
   const text = raw.replace(/\r\n/g, "\n");
-  const lower = text.toLowerCase();
-  const startAt = lower.indexOf(START);
+  const found = findMarkers(text);
+  if (found.length === 0) return parseUnmarked(text, streaming);
 
-  let prose = text;
-  let block: string | null = null;
-  let closed = false;
+  let mode: Mode = "pre";
+  const bins: Record<Mode, string> = { pre: "", tldr: "", meters: "", deep: "", done: "" };
+  let cursor = 0;
+  let meterClosed = false;
+  let sawTldr = false;
+  let sawDeep = false;
 
-  if (startAt !== -1) {
-    prose = text.slice(0, startAt);
-    const rest = text.slice(startAt + START.length);
-    const endAt = rest.toLowerCase().indexOf(END);
-    if (endAt !== -1) {
-      block = rest.slice(0, endAt);
-      closed = true;
-    } else if (!streaming) {
-      const loose = splitLoose(rest);
-      block = loose.block;
-      if (loose.leftover) prose = `${prose}\n\n${loose.leftover}`;
-      closed = true;
-    }
-  } else {
-    const source = streaming ? stripPartialMarker(text) : text;
-    const peeled = peelTrailingMeters(source);
-    if (peeled) {
-      prose = peeled.prose;
-      if (peeled.block && !streaming) {
-        block = peeled.block;
-        closed = true;
-      }
+  const push = (chunk: string) => {
+    bins[mode] += chunk;
+  };
+
+  for (const hit of found) {
+    push(text.slice(cursor, hit.start));
+    cursor = hit.end;
+    if (hit.name === "tldr") {
+      sawTldr = true;
+      if (mode === "meters") meterClosed = true;
+      mode = "tldr";
+    } else if (hit.name === "meters") {
+      mode = "meters";
+    } else if (hit.name === "deep") {
+      sawDeep = true;
+      if (mode === "meters") meterClosed = true;
+      mode = "deep";
     } else {
-      prose = source;
+      if (mode === "meters") meterClosed = true;
+      mode = "done";
     }
   }
 
-  prose = prose.replace(/\n?```[a-z0-9]*\s*$/i, "").replace(/\n+meters:?\s*$/i, "");
-  prose = stripLeadMarker(prose).trim();
+  let tail = text.slice(cursor);
+  if (streaming) tail = stripPartialMarker(tail);
+  push(tail);
 
-  return { prose, meters: block && closed ? parseMeterBlock(block) : null };
+  if (!streaming && mode === "meters") meterClosed = true;
+
+  let meters: Meter[] | null = null;
+  if (meterClosed) {
+    const loose = splitLoose(bins.meters);
+    // Prefer the raw block so a JSON meter payload still parses. Pipe lines
+    // pulled out of a messy block are the fallback.
+    meters = parseMeterBlock(bins.meters) ?? parseMeterBlock(loose.block);
+    const leftover = loose.leftover.trim();
+    // Sentences that landed inside the meter block are not bars. With a gist
+    // already marked, they belong to the longer read. Without one, they are
+    // the reading itself (the older shape was prose, then meters).
+    if (leftover && !/^\s*[\[{]/.test(leftover) && /[a-z]{2,}/i.test(leftover)) {
+      if (sawTldr) bins.done = `${leftover}\n\n${bins.done}`;
+      else bins.pre = `${bins.pre}\n\n${leftover}`;
+    }
+  }
+
+  const tldr = cleanProse(bins.tldr) || cleanProse(bins.pre);
+
+  // Prose after the meters, when the model forgot <<<deep>>>, is the longer read
+  // only if a gist was already marked. Otherwise that trailing text is noise.
+  const deepRaw = sawDeep ? bins.deep : sawTldr && meterClosed ? bins.done : "";
+  const deep = usableDeep(deepRaw);
+
+  let phase: ReadingPhase = "done";
+  if (streaming) {
+    if (mode === "deep" || (mode === "done" && !found.some((hit) => hit.name === "deep") && deep)) phase = "deep";
+    else if (mode === "meters" || mode === "done") phase = "meters";
+    else phase = "tldr";
+  }
+
+  return { tldr, deep, meters, phase };
 }
 
 export function meterLines(meters: Meter[] | null): MeterLine[] {
