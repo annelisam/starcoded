@@ -2,7 +2,10 @@ export type Spread = {
   id: string;
   name: string;
   layout: string;
-  positions: { name: string; meaning: string }[];
+  // clarifies is the index of the card this position belongs to, when the layout has one.
+  positions: { name: string; meaning: string; clarifies?: number }[];
+  // Neighbor pairs for elemental dignities. Omitted means each card with the next one.
+  pairs?: [number, number][];
   // Camera guide. One slot per position, in a grid where a card is 10 wide and 17 tall.
   // x and y are the top-left corner of an upright card. lx and ly move the number label.
   slots: { x: number; y: number; sideways?: boolean; lx?: number; ly?: number }[];
@@ -57,6 +60,12 @@ export const SPREADS: Spread[] = [
       { name: "conscious", meaning: "what is known and aimed for" },
       { name: "unconscious", meaning: "what is driving things underneath" },
     ],
+    pairs: [
+      [0, 1],
+      [0, 2],
+      [0, 3],
+      [0, 4],
+    ],
     slots: [{ x: 12, y: 19 }, { x: 0, y: 19 }, { x: 24, y: 19 }, { x: 12, y: 0 }, { x: 12, y: 38 }],
   },
   {
@@ -66,7 +75,7 @@ export const SPREADS: Spread[] = [
       "a cross of six on the left (center card, the card laid sideways across it, below, left, above, right) and a column of four on the right, read bottom to top",
     positions: [
       { name: "present", meaning: "the heart of the matter" },
-      { name: "challenge", meaning: "what crosses or complicates it" },
+      { name: "challenge", meaning: "what crosses or complicates it", clarifies: 0 },
       { name: "foundation", meaning: "the root of the situation" },
       { name: "recent past", meaning: "what is moving out" },
       { name: "crown", meaning: "the conscious aim, the best that can be reached" },
@@ -75,6 +84,16 @@ export const SPREADS: Spread[] = [
       { name: "environment", meaning: "other people and outside forces" },
       { name: "hopes and fears", meaning: "what is wished for and dreaded" },
       { name: "outcome", meaning: "where this resolves on its current course" },
+    ],
+    pairs: [
+      [0, 1],
+      [0, 2],
+      [0, 3],
+      [0, 4],
+      [0, 5],
+      [6, 7],
+      [7, 8],
+      [8, 9],
     ],
     slots: [
       { x: 16, y: 28.5, ly: -5.5 },

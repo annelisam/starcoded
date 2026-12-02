@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import QRCode from "qrcode";
 import { CARDS, getCard, verdict } from "@/lib/cards";
+import { meterLines, parseReading } from "@/lib/meters";
 import { SPREADS, getSpread } from "@/lib/spreads";
 import { STILL, analyze, brightness, cardRegion, regionDiff, slotRegions, toGray } from "@/lib/detect";
 import { Guide, ONE_SLOT, SpreadMap } from "./spread-art";
@@ -88,6 +89,14 @@ const cardLabel = (p: Pick | null) => {
 
 const WAIT_STEPS = ["finding the cards", "identifying them", "reading them"];
 
+function paragraphs(text: string) {
+  return text
+    .split(/\n{2,}/)
+    .map((para) => para.trim())
+    .filter(Boolean)
+    .map((para, i) => <p key={i}>{para}</p>);
+}
+
 function WaitSteps({ current, live = false }: { current: number; live?: boolean }) {
   return (
     <ol className="steps" aria-live={live ? "polite" : undefined}>
@@ -155,6 +164,7 @@ export default function Home() {
   const [notes, setNotes] = useState("");
   const [reading, setReading] = useState("");
   const [streaming, setStreaming] = useState(false);
+  const [deeperOpen, setDeeperOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState("");
   const [waitStep, setWaitStep] = useState(0);
@@ -213,7 +223,11 @@ export default function Home() {
   const yesNo = spread.id === "yes-no";
   // The reader can withhold the one-word verdict for questions where it would do harm.
   // It signals that with a leading [no-verdict] marker, which is stripped before display.
-  const readingText = reading.replace(/^\[[^\]]*\]?\s*/, "");
+  // The same stream carries a short gist, topic meters, and a longer read. Markers stay out of the text.
+  const parsedReading = parseReading(reading, streaming);
+  const readingText = parsedReading.tldr;
+  const deeperText = parsedReading.deep;
+  const meters = meterLines(parsedReading.meters);
   const answer =
     yesNo && picks[0]?.card && reading && !reading.startsWith("[") ? verdict(picks[0].card, picks[0].reversed) : null;
 
@@ -762,6 +776,7 @@ export default function Home() {
     stream.current = controller;
     setError("");
     setReading("");
+    setDeeperOpen(false);
     setCopied(false);
     setStage("reading");
     setStreaming(true);
@@ -782,7 +797,11 @@ export default function Home() {
       for (;;) {
         const { done, value } = await reader.read();
         if (run.current !== mine) return;
-        if (done) break;
+        if (done) {
+          text += decoder.decode();
+          if (run.current === mine) setReading(text);
+          break;
+        }
         text += decoder.decode(value, { stream: true });
         setReading(text);
       }
@@ -799,7 +818,9 @@ export default function Home() {
     const cards = picks.map((p, i) => `${spread.positions[i].name}: ${cardLabel(p)}`).join("\n");
     try {
       const head = answer ? `${question}\n\n${answer}.` : question;
-      await navigator.clipboard.writeText(`${head}\n\n${cards}\n\n${readingText}\n\nstarcoded.wtf`);
+      const meterText = meters.length ? meters.map((line) => line.text).join("\n") : "";
+      const body = [readingText, meterText, deeperText ?? ""].filter((part) => part.trim()).join("\n\n");
+      await navigator.clipboard.writeText(`${head}\n\n${cards}\n\n${body}\n\nstarcoded.wtf`);
       setCopied(true);
     } catch {
       setError("The reading could not be copied. Select the text and copy it by hand.");
@@ -832,6 +853,7 @@ export default function Home() {
     setPicks([]);
     setNotes("");
     setReading("");
+    setDeeperOpen(false);
     setCopied(false);
     setError("");
     setQr(null);
@@ -1171,13 +1193,41 @@ export default function Home() {
               })}
               <p className="quiet hint">open a card to learn its symbols, astrology, and meanings.</p>
             </div>
-            <div className="prose" aria-live="polite" aria-busy={streaming}>
-              {readingText ? (
-                readingText.split(/\n{2,}/).map((para, i) => <p key={i}>{para}</p>)
-              ) : (
-                <WaitSteps current={2} />
-              )}
+            <div className="prose tldr" aria-live="polite" aria-busy={streaming && parsedReading.phase === "tldr"}>
+              {readingText ? paragraphs(readingText) : <WaitSteps current={2} />}
             </div>
+            {meters.length > 0 && (
+              <pre className="meters" aria-label="topic meters">
+                {meters.map((line) => (
+                  <span className="meter-line" key={line.key}>
+                    <span className="meter-main">
+                      {line.label}
+                      {"  "}
+                      <span className="meter-bar">{line.bar}</span>
+                      {"  "}
+                      {line.score}
+                    </span>
+                    {line.note ? <span className="meter-note">{line.note}</span> : null}
+                    {"\n"}
+                  </span>
+                ))}
+              </pre>
+            )}
+            {deeperText && (
+              <details
+                className="deeper"
+                open={deeperOpen}
+                onToggle={(event) => setDeeperOpen(event.currentTarget.open)}
+              >
+                <summary>
+                  go deeper
+                  <span className="learn-mark" aria-hidden="true" />
+                </summary>
+                <div className="prose" aria-busy={streaming && parsedReading.phase === "deep"}>
+                  {paragraphs(deeperText)}
+                </div>
+              </details>
+            )}
             {!streaming && reading && (
               <div className="after">
                 <p className="quiet fine">
